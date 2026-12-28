@@ -85,6 +85,13 @@ input[type=text],select{background:#23252b;color:var(--fg);border:1px solid var(
 input[type=range]{accent-color:var(--ac)}.row{display:flex;align-items:center;gap:14px;margin:12px 0}.row label{width:190px;font-size:15px;letter-spacing:2px}
 .hint{font-size:14px;opacity:.65;line-height:1.7;margin-top:12px;max-width:560px;font-weight:500}.hint b{color:var(--ac)}
 @media(max-width:860px){#main.on{flex-direction:column;align-items:flex-start;overflow:auto}.mR{display:none}}
+
+/* BOOPEE visual settings */
+#graphicsToggle{position:fixed;right:18px;top:18px;z-index:30;background:rgba(13,16,20,.88);color:#fff;border:1px solid rgba(255,150,60,.65);border-left:4px solid #ff6a1a;padding:10px 15px;font:700 14px var(--f);letter-spacing:2px;cursor:pointer;backdrop-filter:blur(8px)}
+#graphicsPanel{position:fixed;right:18px;top:62px;z-index:31;width:min(330px,calc(100vw - 36px));padding:16px;background:rgba(10,13,17,.96);border:1px solid rgba(255,255,255,.16);border-top:3px solid #ff6a1a;box-shadow:0 18px 55px #0009;display:none;color:#eceff1}
+#graphicsPanel.open{display:block}#graphicsPanel h3{margin:0 0 12px;letter-spacing:3px;color:#ff9b43;font-size:18px}
+#graphicsPanel .gpRow{display:flex;gap:6px;margin:8px 0 14px}#graphicsPanel button,#graphicsPanel select{font:700 13px var(--f);letter-spacing:1px;background:#242a31;color:#fff;border:1px solid #ffffff24;padding:8px;cursor:pointer;flex:1}
+#graphicsPanel button.active{background:#9b421b;border-color:#ff9b43}#graphicsPanel select{width:100%;margin-bottom:8px}#graphicsPanel small{display:block;opacity:.65;line-height:1.5}
 </style></head><body>
 <div id="load"><div class="ldc"><h1 class="logo">BOO<span>PEE</span></h1><div class="sub">BY MLK STUDIOS</div><div class="ldbar"><i id="lf"></i></div><div id="ldT">LOADING ENGINE</div><div id="ldTip">Headshots deal 4× damage</div><button class="btn p" id="ldGo" style="display:none;margin:0 auto">DEPLOY ▸</button><button class="btn" id="ldX" style="display:none;margin:10px auto 0">Cancel</button></div></div>
 <canvas id="c"></canvas><div id="vig"></div><div id="tint"></div>
@@ -132,6 +139,65 @@ const sun=new THREE.DirectionalLight(0xfff0cf,1.05);sun.position.set(30,45,20);s
 function applyQ(){R.setPixelRatio([.6,.85,Math.min(devicePixelRatio,1.5)][SV.q]);R.shadowMap.enabled=SV.q>0;R.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=SV.q>0;sun.shadow.mapSize.set(SV.q>1?2048:1024,SV.q>1?2048:1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}S.traverse(o=>{if(o.material)o.material.needsUpdate=true});resize()}
 function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);
+
+// ---------- BOOPEE graphics upgrade (non-destructive visual layer) ----------
+const GRAPHICS_PRESETS={
+ low:{pixel:.65,shadow:false,shadowSize:512,exposure:.91,fogNear:28,fogFar:112,hemi:.58,sun:.9},
+ medium:{pixel:.85,shadow:true,shadowSize:1024,exposure:.96,fogNear:34,fogFar:145,hemi:.52,sun:1.05},
+ high:{pixel:1,shadow:true,shadowSize:1536,exposure:1.02,fogNear:42,fogFar:175,hemi:.48,sun:1.14},
+ ultra:{pixel:Math.min(window.devicePixelRatio||1,1.5),shadow:true,shadowSize:2048,exposure:1.06,fogNear:48,fogFar:205,hemi:.46,sun:1.2}
+};
+let graphicsPreset=localStorage.getItem('boopee_graphics_preset');
+if(!graphicsPreset){
+ const cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4;
+ graphicsPreset=(cores<=4||mem<=4)?'low':(cores<=6||mem<=6)?'medium':'high';
+}
+if(!GRAPHICS_PRESETS[graphicsPreset])graphicsPreset='medium';
+let graphicsWeather=localStorage.getItem('boopee_graphics_weather')||'sunny';
+function applyGraphicsPreset(name){
+ const p=GRAPHICS_PRESETS[name]||GRAPHICS_PRESETS.medium;graphicsPreset=name;
+ R.setPixelRatio(Math.min(p.pixel,window.devicePixelRatio||1));R.shadowMap.enabled=p.shadow;
+ R.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=p.shadow;
+ sun.shadow.mapSize.set(p.shadowSize,p.shadowSize);
+ sun.shadow.camera.left=sun.shadow.camera.bottom=-48;sun.shadow.camera.right=sun.shadow.camera.top=48;
+ sun.shadow.camera.far=125;sun.shadow.camera.updateProjectionMatrix();
+ if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
+ sun.intensity=p.sun;S.children.forEach(o=>{if(o.isHemisphereLight)o.intensity=p.hemi});
+ R.toneMappingExposure=p.exposure;
+ const weather={sunny:{color:0xdcc49a,near:p.fogNear,far:p.fogFar,sun:1},cloudy:{color:0x9ba9b4,near:p.fogNear*.82,far:p.fogFar*.88,sun:.78},fog:{color:0xb7b0a1,near:20,far:Math.max(85,p.fogFar*.58),sun:.72}};
+ const w=weather[graphicsWeather]||weather.sunny;S.fog=new THREE.Fog(w.color,w.near,w.far);sun.intensity=p.sun*w.sun;
+ localStorage.setItem('boopee_graphics_preset',name);localStorage.setItem('boopee_graphics_weather',graphicsWeather);
+ resize();document.querySelectorAll('#graphicsPanel [data-preset]').forEach(b=>b.classList.toggle('active',b.dataset.preset===name));
+ const status=document.getElementById('graphicsStatus');if(status)status.textContent=name.toUpperCase()+' · '+(p.shadow?'SHADOWS ON':'SHADOWS OFF')+' · '+graphicsWeather.toUpperCase();
+}
+(function buildGraphicsPanel(){
+ const toggle=document.createElement('button');toggle.id='graphicsToggle';toggle.textContent='▦ VISUALS';document.body.appendChild(toggle);
+ const panel=document.createElement('section');panel.id='graphicsPanel';
+ panel.innerHTML='<h3>GRAPHICS CONTROL</h3><small>Choose a preset for your hardware. Low is recommended for integrated graphics.</small><div class="gpRow">'+
+ ['low','medium','high','ultra'].map(n=>'<button data-preset="'+n+'">'+n.toUpperCase()+'</button>').join('')+
+ '</div><label style="display:block;font-size:12px;letter-spacing:2px;margin:8px 0">ENVIRONMENT</label><select id="graphicsWeather"><option value="sunny">Sunny / Clear</option><option value="cloudy">Cloudy / Overcast</option><option value="fog">Atmospheric Fog</option></select><small id="graphicsStatus"></small><div class="gpRow"><button id="graphicsClose">CLOSE</button></div>';
+ document.body.appendChild(panel);toggle.addEventListener('click',()=>panel.classList.toggle('open'));
+ panel.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>applyGraphicsPreset(b.dataset.preset)));
+ panel.querySelector('#graphicsWeather').value=graphicsWeather;
+ panel.querySelector('#graphicsWeather').addEventListener('change',e=>{graphicsWeather=e.target.value;applyGraphicsPreset(graphicsPreset)});
+ panel.querySelector('#graphicsClose').addEventListener('click',()=>panel.classList.remove('open'));
+ applyGraphicsPreset(graphicsPreset);
+})();
+// Original low-poly mountain ring: decorative only, outside the playable boundary.
+(function buildDistantTerrain(){
+ const rockMat=[0x76634d,0x88745a,0x65594b].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:1,flatShading:true}));
+ const ridge=new THREE.Group();
+ for(let i=0;i<18;i++){
+  const a=i/18*Math.PI*2,dist=57+(i%3)*5,h=9+(i%5)*3.2,r=7+(i%4)*2.4;
+  const geo=new THREE.ConeGeometry(r,h,5+(i%3),1);geo.rotateY(i*.71);
+  const m=new THREE.Mesh(geo,rockMat[i%rockMat.length]);m.position.set(Math.cos(a)*dist,h*.48,Math.sin(a)*dist);
+  m.scale.set(1+(i%2)*.35,1,1.15);m.castShadow=false;m.receiveShadow=false;ridge.add(m);
+  const foot=new THREE.Mesh(new THREE.DodecahedronGeometry(r*.85,0),rockMat[(i+1)%rockMat.length]);
+  foot.position.set(m.position.x,.2,m.position.z);foot.scale.set(1,.35,1.1);foot.castShadow=false;ridge.add(foot);
+ }
+ S.add(ridge);
+})();
+
 // ---------- procedural textures ----------
 function ctex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');draw(g);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx||1,ry||1);t.anisotropy=4;return t}
 const grain=(g,base,n)=>{g.fillStyle=base;g.fillRect(0,0,256,256);for(let i=0;i<n;i++){g.fillStyle=Math.random()<.5?`rgba(0,0,0,${Math.random()*.1})`:`rgba(255,255,255,${Math.random()*.08})`;g.fillRect(Math.random()*256,Math.random()*256,rnd(1,5),rnd(1,5))}};
