@@ -154,6 +154,35 @@ if(!graphicsPreset){
 }
 if(!GRAPHICS_PRESETS[graphicsPreset])graphicsPreset='medium';
 let graphicsWeather=localStorage.getItem('boopee_graphics_weather')||'sunny';
+
+let rainGroup=null,rainGeometry=null,rainPositions=null,rainEnabled=false;
+(function createRainLayer(){
+ const count=220;rainPositions=new Float32Array(count*6);
+ for(let i=0;i<count;i++){
+  const k=i*6,x=(Math.random()-.5)*58,y=Math.random()*38,z=(Math.random()-.5)*58;
+  rainPositions[k]=x;rainPositions[k+1]=y;rainPositions[k+2]=z;
+  rainPositions[k+3]=x-.12;rainPositions[k+4]=y-.9;rainPositions[k+5]=z;
+ }
+ rainGeometry=new THREE.BufferGeometry();
+ rainGeometry.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
+ rainGeometry.computeBoundingSphere();
+ const rainMaterial=new THREE.LineBasicMaterial({color:0xb9d9ee,transparent:true,opacity:.42,depthWrite:false});
+ rainGroup=new THREE.LineSegments(rainGeometry,rainMaterial);rainGroup.visible=false;rainGroup.frustumCulled=false;S.add(rainGroup);
+})();
+function updateRain(dt){
+ if(!rainGroup||!rainEnabled)return;
+ rainGroup.position.set(cam.position.x,cam.position.y-8,cam.position.z);
+ for(let i=0;i<rainPositions.length;i+=6){
+  rainPositions[i+1]-=27*dt;rainPositions[i+4]-=27*dt;
+  if(rainPositions[i+1]<-8){
+   const x=(Math.random()-.5)*58,y=30+Math.random()*12,z=(Math.random()-.5)*58;
+   rainPositions[i]=x;rainPositions[i+1]=y;rainPositions[i+2]=z;
+   rainPositions[i+3]=x-.12;rainPositions[i+4]=y-.9;rainPositions[i+5]=z;
+  }
+ }
+ rainGeometry.attributes.position.needsUpdate=true;
+}
+
 function applyGraphicsPreset(name){
  const p=GRAPHICS_PRESETS[name]||GRAPHICS_PRESETS.medium;graphicsPreset=name;
  R.setPixelRatio(Math.min(p.pixel,window.devicePixelRatio||1));R.shadowMap.enabled=p.shadow;
@@ -164,8 +193,8 @@ function applyGraphicsPreset(name){
  if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
  sun.intensity=p.sun;S.children.forEach(o=>{if(o.isHemisphereLight)o.intensity=p.hemi});
  R.toneMappingExposure=p.exposure;
- const weather={sunny:{color:0xdcc49a,near:p.fogNear,far:p.fogFar,sun:1},cloudy:{color:0x9ba9b4,near:p.fogNear*.82,far:p.fogFar*.88,sun:.78},fog:{color:0xb7b0a1,near:20,far:Math.max(85,p.fogFar*.58),sun:.72}};
- const w=weather[graphicsWeather]||weather.sunny;S.fog=new THREE.Fog(w.color,w.near,w.far);sun.intensity=p.sun*w.sun;
+ const weather={sunny:{color:0xdcc49a,near:p.fogNear,far:p.fogFar,sun:1},cloudy:{color:0x9ba9b4,near:p.fogNear*.82,far:p.fogFar*.88,sun:.78},fog:{color:0xb7b0a1,near:20,far:Math.max(85,p.fogFar*.58),sun:.72},rain:{color:0x9eafbb,near:p.fogNear*.9,far:p.fogFar*.82,sun:.82}};
+ const w=weather[graphicsWeather]||weather.sunny;S.fog=new THREE.Fog(w.color,w.near,w.far);sun.intensity=p.sun*w.sun;rainEnabled=graphicsWeather==='rain';if(rainGroup)rainGroup.visible=rainEnabled;
  localStorage.setItem('boopee_graphics_preset',name);localStorage.setItem('boopee_graphics_weather',graphicsWeather);
  resize();document.querySelectorAll('#graphicsPanel [data-preset]').forEach(b=>b.classList.toggle('active',b.dataset.preset===name));
  const status=document.getElementById('graphicsStatus');if(status)status.textContent=name.toUpperCase()+' · '+(p.shadow?'SHADOWS ON':'SHADOWS OFF')+' · '+graphicsWeather.toUpperCase();
@@ -175,7 +204,7 @@ function applyGraphicsPreset(name){
  const panel=document.createElement('section');panel.id='graphicsPanel';
  panel.innerHTML='<h3>GRAPHICS CONTROL</h3><small>Choose a preset for your hardware. Low is recommended for integrated graphics.</small><div class="gpRow">'+
  ['low','medium','high','ultra'].map(n=>'<button data-preset="'+n+'">'+n.toUpperCase()+'</button>').join('')+
- '</div><label style="display:block;font-size:12px;letter-spacing:2px;margin:8px 0">ENVIRONMENT</label><select id="graphicsWeather"><option value="sunny">Sunny / Clear</option><option value="cloudy">Cloudy / Overcast</option><option value="fog">Atmospheric Fog</option></select><small id="graphicsStatus"></small><div class="gpRow"><button id="graphicsClose">CLOSE</button></div>';
+ '</div><label style="display:block;font-size:12px;letter-spacing:2px;margin:8px 0">ENVIRONMENT</label><select id="graphicsWeather"><option value="sunny">Sunny / Clear</option><option value="cloudy">Cloudy / Overcast</option><option value="fog">Atmospheric Fog</option><option value="rain">Rain</option></select><small id="graphicsStatus"></small><div class="gpRow"><button id="graphicsClose">CLOSE</button></div>';
  document.body.appendChild(panel);toggle.addEventListener('click',()=>panel.classList.toggle('open'));
  panel.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>applyGraphicsPreset(b.dataset.preset)));
  panel.querySelector('#graphicsWeather').value=graphicsWeather;
@@ -660,7 +689,7 @@ addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Tab')showSB(false)}
 // ---------- main loop ----------
 const clock=new THREE.Clock();let menuT=0;
 applyQ();randomizeMap();PK={dmg:0,rof:0,spd:0,regen:0,vamp:0,mag:0,coin:0,rl:0,crit:0};run={w:{ak:{am:30,res:90}},cw:'ak',nades:0,wave:0,score:0,combo:0,coins:0,state:'none'};
-(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);updateRain(dt);
  if(running){updatePlayer(dt);for(const e of enemies)updateEnemy(e,dt);updRags(dt);updNades(dt);updPicks(dt);updFx(dt);updWaves(dt);if(run.br)updBR(dt);learn(dt);updGhosts(dt);hud();netT-=dt;if(netT<=0){netT=.15;sendPresence(true)}}
  else{menuT+=dt;const a=menuT*.12;vm.visible=false;cam.fov=62;cam.updateProjectionMatrix();cam.position.set(Math.sin(a)*34,9+Math.sin(menuT*.2)*2,Math.cos(a)*34);cam.lookAt(0,1.5,0);updRags(dt);updFx(dt);updGhosts(dt);if(inRun===false)for(const id in ghosts);}
  if(running&&vm.visible===false&&!(curW().zoom&&aim>.85))vm.visible=true;
