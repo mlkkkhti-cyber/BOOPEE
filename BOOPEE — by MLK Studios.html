@@ -147,13 +147,15 @@ const GRAPHICS_PRESETS={
  high:{pixel:1,shadow:true,shadowSize:1536,exposure:1.02,fogNear:42,fogFar:175,hemi:.48,sun:1.14},
  ultra:{pixel:Math.min(window.devicePixelRatio||1,1.5),shadow:true,shadowSize:2048,exposure:1.06,fogNear:48,fogFar:205,hemi:.46,sun:1.2}
 };
-let graphicsPreset=localStorage.getItem('boopee_graphics_preset');
+// Guard optional graphics preferences when storage is unavailable (private/file-restricted contexts).
+const graphicsStorage={get(key){try{return localStorage.getItem(key)}catch(e){return null}},set(key,value){try{localStorage.setItem(key,value)}catch(e){}}};
+let graphicsPreset=graphicsStorage.get('boopee_graphics_preset');
 if(!graphicsPreset){
  const cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4;
  graphicsPreset=(cores<=4||mem<=4)?'low':(cores<=6||mem<=6)?'medium':'high';
 }
 if(!GRAPHICS_PRESETS[graphicsPreset])graphicsPreset='medium';
-let graphicsWeather=localStorage.getItem('boopee_graphics_weather')||'sunny';
+let graphicsWeather=graphicsStorage.get('boopee_graphics_weather')||'sunny';
 
 let rainGroup=null,rainGeometry=null,rainPositions=null,rainEnabled=false;
 (function createRainLayer(){
@@ -195,7 +197,7 @@ function applyGraphicsPreset(name){
  R.toneMappingExposure=p.exposure;
  const weather={sunny:{color:0xdcc49a,near:p.fogNear,far:p.fogFar,sun:1},cloudy:{color:0x9ba9b4,near:p.fogNear*.82,far:p.fogFar*.88,sun:.78},fog:{color:0xb7b0a1,near:20,far:Math.max(85,p.fogFar*.58),sun:.72},rain:{color:0x9eafbb,near:p.fogNear*.9,far:p.fogFar*.82,sun:.82}};
  const w=weather[graphicsWeather]||weather.sunny;S.fog=new THREE.Fog(w.color,w.near,w.far);sun.intensity=p.sun*w.sun;rainEnabled=graphicsWeather==='rain';if(rainGroup)rainGroup.visible=rainEnabled;
- localStorage.setItem('boopee_graphics_preset',name);localStorage.setItem('boopee_graphics_weather',graphicsWeather);
+ graphicsStorage.set('boopee_graphics_preset',name);graphicsStorage.set('boopee_graphics_weather',graphicsWeather);
  resize();document.querySelectorAll('#graphicsPanel [data-preset]').forEach(b=>b.classList.toggle('active',b.dataset.preset===name));
  const status=document.getElementById('graphicsStatus');if(status)status.textContent=name.toUpperCase()+' · '+(p.shadow?'SHADOWS ON':'SHADOWS OFF')+' · '+graphicsWeather.toUpperCase();
 }
