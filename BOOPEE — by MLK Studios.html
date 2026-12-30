@@ -206,7 +206,7 @@ function applyGraphicsPreset(name){
  const panel=document.createElement('section');panel.id='graphicsPanel';
  panel.innerHTML='<h3>GRAPHICS CONTROL</h3><small>Choose a preset for your hardware. Low is recommended for integrated graphics.</small><div class="gpRow">'+
  ['low','medium','high','ultra'].map(n=>'<button data-preset="'+n+'">'+n.toUpperCase()+'</button>').join('')+
- '</div><label style="display:block;font-size:12px;letter-spacing:2px;margin:8px 0">ENVIRONMENT</label><select id="graphicsWeather"><option value="sunny">Sunny / Clear</option><option value="cloudy">Cloudy / Overcast</option><option value="fog">Atmospheric Fog</option><option value="rain">Rain</option></select><small id="graphicsStatus"></small><div class="gpRow"><button id="graphicsClose">CLOSE</button></div>';
+ '</div><label style="display:block;font-size:12px;letter-spacing:2px;margin:8px 0">ENVIRONMENT</label><select id="graphicsWeather"><option value="sunny">Sunny / Clear</option><option value="cloudy">Cloudy / Overcast</option><option value="fog">Atmospheric Fog</option><option value="rain">Rain</option></select><small id="graphicsStatus"></small><small id="graphicsPerf" aria-live="polite">FPS — · DRAW CALLS — · TRIANGLES —</small><div class="gpRow"><button id="graphicsClose">CLOSE</button></div>';
  document.body.appendChild(panel);toggle.addEventListener('click',()=>panel.classList.toggle('open'));
  panel.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>applyGraphicsPreset(b.dataset.preset)));
  panel.querySelector('#graphicsWeather').value=graphicsWeather;
@@ -689,9 +689,9 @@ addEventListener('keydown',e=>{keys[e.code]=true;if(!running)return;if(e.code===
  if(e.code==='Escape'&&fallback)pause()});
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Tab')showSB(false)});
 // ---------- main loop ----------
-const clock=new THREE.Clock();let menuT=0;
+const clock=new THREE.Clock();let menuT=0,graphicsFpsFrames=0,graphicsFpsLast=performance.now();
 applyQ();randomizeMap();PK={dmg:0,rof:0,spd:0,regen:0,vamp:0,mag:0,coin:0,rl:0,crit:0};run={w:{ak:{am:30,res:90}},cw:'ak',nades:0,wave:0,score:0,combo:0,coins:0,state:'none'};
-(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);updateRain(dt);
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);graphicsFpsFrames++;const perfNow=performance.now();if(perfNow-graphicsFpsLast>=1000){const perfEl=document.getElementById("graphicsPerf");if(perfEl){const fps=Math.round(graphicsFpsFrames*1000/(perfNow-graphicsFpsLast));const info=R.info.render;perfEl.textContent="FPS "+fps+" · DRAW CALLS "+info.calls+" · TRIANGLES "+info.triangles.toLocaleString();perfEl.style.color=fps<30?"#ff8a7a":fps<50?"#ffd27a":"#9be7a5"}graphicsFpsFrames=0;graphicsFpsLast=perfNow;}updateRain(dt);
  if(running){updatePlayer(dt);for(const e of enemies)updateEnemy(e,dt);updRags(dt);updNades(dt);updPicks(dt);updFx(dt);updWaves(dt);if(run.br)updBR(dt);learn(dt);updGhosts(dt);hud();netT-=dt;if(netT<=0){netT=.15;sendPresence(true)}}
  else{menuT+=dt;const a=menuT*.12;vm.visible=false;cam.fov=62;cam.updateProjectionMatrix();cam.position.set(Math.sin(a)*34,9+Math.sin(menuT*.2)*2,Math.cos(a)*34);cam.lookAt(0,1.5,0);updRags(dt);updFx(dt);updGhosts(dt);if(inRun===false)for(const id in ghosts);}
  if(running&&vm.visible===false&&!(curW().zoom&&aim>.85))vm.visible=true;
