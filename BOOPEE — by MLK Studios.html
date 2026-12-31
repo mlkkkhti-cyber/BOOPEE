@@ -215,18 +215,31 @@ function applyGraphicsPreset(name){
  applyGraphicsPreset(graphicsPreset);
 })();
 // Original low-poly mountain ring: decorative only, outside the playable boundary.
+// Two shared geometries + per-instance colour keep the backdrop to two draw calls.
 (function buildDistantTerrain(){
- const rockMat=[0x76634d,0x88745a,0x65594b].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:1,flatShading:true}));
- const ridge=new THREE.Group();
+ const palette=[0x76634d,0x88745a,0x65594b];
+ const rockMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
+ const coneGeo=new THREE.ConeGeometry(1,1,6,1);
+ const footGeo=new THREE.DodecahedronGeometry(1,0);
+ const cones=new THREE.InstancedMesh(coneGeo,rockMat,18);
+ const feet=new THREE.InstancedMesh(footGeo,rockMat,18);
+ const dummy=new THREE.Object3D();
  for(let i=0;i<18;i++){
   const a=i/18*Math.PI*2,dist=57+(i%3)*5,h=9+(i%5)*3.2,r=7+(i%4)*2.4;
-  const geo=new THREE.ConeGeometry(r,h,5+(i%3),1);geo.rotateY(i*.71);
-  const m=new THREE.Mesh(geo,rockMat[i%rockMat.length]);m.position.set(Math.cos(a)*dist,h*.48,Math.sin(a)*dist);
-  m.scale.set(1+(i%2)*.35,1,1.15);m.castShadow=false;m.receiveShadow=false;ridge.add(m);
-  const foot=new THREE.Mesh(new THREE.DodecahedronGeometry(r*.85,0),rockMat[(i+1)%rockMat.length]);
-  foot.position.set(m.position.x,.2,m.position.z);foot.scale.set(1,.35,1.1);foot.castShadow=false;ridge.add(foot);
+  const x=Math.cos(a)*dist,z=Math.sin(a)*dist;
+  dummy.position.set(x,h*.48,z);dummy.rotation.set(0,i*.71,0);
+  dummy.scale.set(r*(1+(i%2)*.35),h,r*1.15);dummy.updateMatrix();
+  cones.setMatrixAt(i,dummy.matrix);cones.setColorAt(i,new THREE.Color(palette[i%palette.length]));
+  dummy.position.set(x,.2,z);dummy.rotation.set(0,0,0);
+  const fr=r*.85;dummy.scale.set(fr,fr*.35,fr*1.1);dummy.updateMatrix();
+  feet.setMatrixAt(i,dummy.matrix);feet.setColorAt(i,new THREE.Color(palette[(i+1)%palette.length]));
  }
- S.add(ridge);
+ cones.instanceMatrix.needsUpdate=true;feet.instanceMatrix.needsUpdate=true;
+ if(cones.instanceColor)cones.instanceColor.needsUpdate=true;
+ if(feet.instanceColor)feet.instanceColor.needsUpdate=true;
+ cones.castShadow=false;cones.receiveShadow=false;feet.castShadow=false;feet.receiveShadow=false;
+ cones.computeBoundingSphere();feet.computeBoundingSphere();
+ const ridge=new THREE.Group();ridge.add(cones,feet);S.add(ridge);
 })();
 
 // ---------- procedural textures ----------
