@@ -85,6 +85,13 @@ input[type=text],select{background:#23252b;color:var(--fg);border:1px solid var(
 input[type=range]{accent-color:var(--ac)}.row{display:flex;align-items:center;gap:14px;margin:12px 0}.row label{width:190px;font-size:15px;letter-spacing:2px}
 .hint{font-size:14px;opacity:.65;line-height:1.7;margin-top:12px;max-width:560px;font-weight:500}.hint b{color:var(--ac)}
 @media(max-width:860px){#main.on{flex-direction:column;align-items:flex-start;overflow:auto}.mR{display:none}}
+
+/* BOOPEE visual settings */
+#graphicsToggle{position:fixed;right:18px;top:18px;z-index:30;background:rgba(13,16,20,.88);color:#fff;border:1px solid rgba(255,150,60,.65);border-left:4px solid #ff6a1a;padding:10px 15px;font:700 14px var(--f);letter-spacing:2px;cursor:pointer;backdrop-filter:blur(8px)}
+#graphicsPanel{position:fixed;right:18px;top:62px;z-index:31;width:min(330px,calc(100vw - 36px));padding:16px;background:rgba(10,13,17,.96);border:1px solid rgba(255,255,255,.16);border-top:3px solid #ff6a1a;box-shadow:0 18px 55px #0009;display:none;color:#eceff1}
+#graphicsPanel.open{display:block}#graphicsPanel h3{margin:0 0 12px;letter-spacing:3px;color:#ff9b43;font-size:18px}
+#graphicsPanel .gpRow{display:flex;gap:6px;margin:8px 0 14px}#graphicsPanel button,#graphicsPanel select{font:700 13px var(--f);letter-spacing:1px;background:#242a31;color:#fff;border:1px solid #ffffff24;padding:8px;cursor:pointer;flex:1}
+#graphicsPanel button.active{background:#9b421b;border-color:#ff9b43}#graphicsPanel select{width:100%;margin-bottom:8px}#graphicsPanel small{display:block;opacity:.65;line-height:1.5}
 </style></head><body>
 <div id="load"><div class="ldc"><h1 class="logo">BOO<span>PEE</span></h1><div class="sub">BY MLK STUDIOS</div><div class="ldbar"><i id="lf"></i></div><div id="ldT">LOADING ENGINE</div><div id="ldTip">Headshots deal 4× damage</div><button class="btn p" id="ldGo" style="display:none;margin:0 auto">DEPLOY ▸</button><button class="btn" id="ldX" style="display:none;margin:10px auto 0">Cancel</button></div></div>
 <canvas id="c"></canvas><div id="vig"></div><div id="tint"></div>
@@ -129,9 +136,112 @@ try{const pmg=new THREE.PMREMGenerator(R),es=new THREE.Scene();es.add(skyMesh.cl
  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),blending:THREE.AdditiveBlending,fog:false,depthWrite:false,transparent:true}));sp.position.set(30,45,20).normalize().multiplyScalar(180);sp.scale.set(70,70,1);S.add(sp)})();
 S.add(new THREE.HemisphereLight(0xfff1d6,0x8a6a45,.45));
 const sun=new THREE.DirectionalLight(0xfff0cf,1.05);sun.position.set(30,45,20);sun.shadow.mapSize.set(2048,2048);const sc=sun.shadow.camera;sc.left=sc.bottom=-52;sc.right=sc.top=52;sc.far=130;sun.shadow.bias=-.0004;S.add(sun);
-function applyQ(){R.setPixelRatio([.6,.85,Math.min(devicePixelRatio,1.5)][SV.q]);R.shadowMap.enabled=SV.q>0;R.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=SV.q>0;sun.shadow.mapSize.set(SV.q>1?2048:1024,SV.q>1?2048:1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}S.traverse(o=>{if(o.material)o.material.needsUpdate=true});resize()}
+function applyQ(){R.setPixelRatio([.6,.85,Math.min(devicePixelRatio,1.5)][SV.q]);R.shadowMap.enabled=SV.q>0;R.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=SV.q>0;sun.shadow.mapSize.set(SV.q>1?2048:1024,SV.q>1?2048:1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}S.traverse(o=>{if(o.material)o.material.needsUpdate=true});resize();if(typeof applyGraphicsPreset==='function')applyGraphicsPreset(graphicsPreset)}
 function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);
+
+// ---------- BOOPEE graphics upgrade (non-destructive visual layer) ----------
+const GRAPHICS_PRESETS={
+ low:{pixel:.65,shadow:false,shadowSize:512,exposure:.91,fogNear:28,fogFar:112,hemi:.58,sun:.9},
+ medium:{pixel:.85,shadow:true,shadowSize:1024,exposure:.96,fogNear:34,fogFar:145,hemi:.52,sun:1.05},
+ high:{pixel:1,shadow:true,shadowSize:1536,exposure:1.02,fogNear:42,fogFar:175,hemi:.48,sun:1.14},
+ ultra:{pixel:Math.min(window.devicePixelRatio||1,1.5),shadow:true,shadowSize:2048,exposure:1.06,fogNear:48,fogFar:205,hemi:.46,sun:1.2}
+};
+// Guard optional graphics preferences when storage is unavailable (private/file-restricted contexts).
+const graphicsStorage={get(key){try{return localStorage.getItem(key)}catch(e){return null}},set(key,value){try{localStorage.setItem(key,value)}catch(e){}}};
+let graphicsPreset=graphicsStorage.get('boopee_graphics_preset');
+if(!graphicsPreset){
+ const cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4;
+ graphicsPreset=(cores<=4||mem<=4)?'low':(cores<=6||mem<=6)?'medium':'high';
+}
+if(!GRAPHICS_PRESETS[graphicsPreset])graphicsPreset='medium';
+let graphicsWeather=graphicsStorage.get('boopee_graphics_weather')||'sunny';
+
+let rainGroup=null,rainGeometry=null,rainPositions=null,rainEnabled=false;
+(function createRainLayer(){
+ const count=220;rainPositions=new Float32Array(count*6);
+ for(let i=0;i<count;i++){
+  const k=i*6,x=(Math.random()-.5)*58,y=Math.random()*38,z=(Math.random()-.5)*58;
+  rainPositions[k]=x;rainPositions[k+1]=y;rainPositions[k+2]=z;
+  rainPositions[k+3]=x-.12;rainPositions[k+4]=y-.9;rainPositions[k+5]=z;
+ }
+ rainGeometry=new THREE.BufferGeometry();
+ rainGeometry.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
+ rainGeometry.computeBoundingSphere();
+ const rainMaterial=new THREE.LineBasicMaterial({color:0xb9d9ee,transparent:true,opacity:.42,depthWrite:false});
+ rainGroup=new THREE.LineSegments(rainGeometry,rainMaterial);rainGroup.visible=false;rainGroup.frustumCulled=false;S.add(rainGroup);
+})();
+function updateRain(dt){
+ if(!rainGroup||!rainEnabled)return;
+ rainGroup.position.set(cam.position.x,cam.position.y-8,cam.position.z);
+ for(let i=0;i<rainPositions.length;i+=6){
+  rainPositions[i+1]-=27*dt;rainPositions[i+4]-=27*dt;
+  if(rainPositions[i+1]<-8){
+   const x=(Math.random()-.5)*58,y=30+Math.random()*12,z=(Math.random()-.5)*58;
+   rainPositions[i]=x;rainPositions[i+1]=y;rainPositions[i+2]=z;
+   rainPositions[i+3]=x-.12;rainPositions[i+4]=y-.9;rainPositions[i+5]=z;
+  }
+ }
+ rainGeometry.attributes.position.needsUpdate=true;
+}
+
+function applyGraphicsPreset(name){
+ const p=GRAPHICS_PRESETS[name]||GRAPHICS_PRESETS.medium;graphicsPreset=name;
+ R.setPixelRatio(Math.min(p.pixel,window.devicePixelRatio||1));R.shadowMap.enabled=p.shadow;
+ R.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=p.shadow;
+ sun.shadow.mapSize.set(p.shadowSize,p.shadowSize);
+ sun.shadow.camera.left=sun.shadow.camera.bottom=-48;sun.shadow.camera.right=sun.shadow.camera.top=48;
+ sun.shadow.camera.far=125;sun.shadow.camera.updateProjectionMatrix();
+ if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
+ sun.intensity=p.sun;S.children.forEach(o=>{if(o.isHemisphereLight)o.intensity=p.hemi});
+ R.toneMappingExposure=p.exposure;
+ const weather={sunny:{color:0xdcc49a,near:p.fogNear,far:p.fogFar,sun:1},cloudy:{color:0x9ba9b4,near:p.fogNear*.82,far:p.fogFar*.88,sun:.78},fog:{color:0xb7b0a1,near:20,far:Math.max(85,p.fogFar*.58),sun:.72},rain:{color:0x9eafbb,near:p.fogNear*.9,far:p.fogFar*.82,sun:.82}};
+ const w=weather[graphicsWeather]||weather.sunny;S.fog=new THREE.Fog(w.color,w.near,w.far);sun.intensity=p.sun*w.sun;rainEnabled=graphicsWeather==='rain';if(rainGroup)rainGroup.visible=rainEnabled;
+ graphicsStorage.set('boopee_graphics_preset',name);graphicsStorage.set('boopee_graphics_weather',graphicsWeather);
+ resize();document.querySelectorAll('#graphicsPanel [data-preset]').forEach(b=>b.classList.toggle('active',b.dataset.preset===name));
+ const status=document.getElementById('graphicsStatus');if(status)status.textContent=name.toUpperCase()+' · '+(p.shadow?'SHADOWS ON':'SHADOWS OFF')+' · '+graphicsWeather.toUpperCase();
+}
+(function buildGraphicsPanel(){
+ const toggle=document.createElement('button');toggle.id='graphicsToggle';toggle.textContent='▦ VISUALS';document.body.appendChild(toggle);
+ const panel=document.createElement('section');panel.id='graphicsPanel';
+ panel.innerHTML='<h3>GRAPHICS CONTROL</h3><small>Choose a preset for your hardware. Low is recommended for integrated graphics.</small><div class="gpRow">'+
+ ['low','medium','high','ultra'].map(n=>'<button data-preset="'+n+'">'+n.toUpperCase()+'</button>').join('')+
+ '</div><label style="display:block;font-size:12px;letter-spacing:2px;margin:8px 0">ENVIRONMENT</label><select id="graphicsWeather"><option value="sunny">Sunny / Clear</option><option value="cloudy">Cloudy / Overcast</option><option value="fog">Atmospheric Fog</option><option value="rain">Rain</option></select><small id="graphicsStatus"></small><small id="graphicsPerf" aria-live="polite">FPS — · DRAW CALLS — · TRIANGLES —</small><div class="gpRow"><button id="graphicsClose">CLOSE</button></div>';
+ document.body.appendChild(panel);toggle.addEventListener('click',()=>panel.classList.toggle('open'));
+ panel.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>applyGraphicsPreset(b.dataset.preset)));
+ panel.querySelector('#graphicsWeather').value=graphicsWeather;
+ panel.querySelector('#graphicsWeather').addEventListener('change',e=>{graphicsWeather=e.target.value;applyGraphicsPreset(graphicsPreset)});
+ panel.querySelector('#graphicsClose').addEventListener('click',()=>panel.classList.remove('open'));
+ applyGraphicsPreset(graphicsPreset);
+})();
+// Original low-poly mountain ring: decorative only, outside the playable boundary.
+// Two shared geometries + per-instance colour keep the backdrop to two draw calls.
+(function buildDistantTerrain(){
+ const palette=[0x76634d,0x88745a,0x65594b];
+ const rockMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
+ const coneGeo=new THREE.ConeGeometry(1,1,6,1);
+ const footGeo=new THREE.DodecahedronGeometry(1,0);
+ const cones=new THREE.InstancedMesh(coneGeo,rockMat,18);
+ const feet=new THREE.InstancedMesh(footGeo,rockMat,18);
+ const dummy=new THREE.Object3D();
+ for(let i=0;i<18;i++){
+  const a=i/18*Math.PI*2,dist=57+(i%3)*5,h=9+(i%5)*3.2,r=7+(i%4)*2.4;
+  const x=Math.cos(a)*dist,z=Math.sin(a)*dist;
+  dummy.position.set(x,h*.48,z);dummy.rotation.set(0,i*.71,0);
+  dummy.scale.set(r*(1+(i%2)*.35),h,r*1.15);dummy.updateMatrix();
+  cones.setMatrixAt(i,dummy.matrix);cones.setColorAt(i,new THREE.Color(palette[i%palette.length]));
+  dummy.position.set(x,.2,z);dummy.rotation.set(0,0,0);
+  const fr=r*.85;dummy.scale.set(fr,fr*.35,fr*1.1);dummy.updateMatrix();
+  feet.setMatrixAt(i,dummy.matrix);feet.setColorAt(i,new THREE.Color(palette[(i+1)%palette.length]));
+ }
+ cones.instanceMatrix.needsUpdate=true;feet.instanceMatrix.needsUpdate=true;
+ if(cones.instanceColor)cones.instanceColor.needsUpdate=true;
+ if(feet.instanceColor)feet.instanceColor.needsUpdate=true;
+ cones.castShadow=false;cones.receiveShadow=false;feet.castShadow=false;feet.receiveShadow=false;
+ cones.computeBoundingSphere();feet.computeBoundingSphere();
+ const ridge=new THREE.Group();ridge.add(cones,feet);S.add(ridge);
+})();
+
 // ---------- procedural textures ----------
 function ctex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');draw(g);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx||1,ry||1);t.anisotropy=4;return t}
 const grain=(g,base,n)=>{g.fillStyle=base;g.fillRect(0,0,256,256);for(let i=0;i<n;i++){g.fillStyle=Math.random()<.5?`rgba(0,0,0,${Math.random()*.1})`:`rgba(255,255,255,${Math.random()*.08})`;g.fillRect(Math.random()*256,Math.random()*256,rnd(1,5),rnd(1,5))}};
@@ -592,9 +702,9 @@ addEventListener('keydown',e=>{keys[e.code]=true;if(!running)return;if(e.code===
  if(e.code==='Escape'&&fallback)pause()});
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Tab')showSB(false)});
 // ---------- main loop ----------
-const clock=new THREE.Clock();let menuT=0;
+const clock=new THREE.Clock();let menuT=0,graphicsFpsFrames=0,graphicsFpsLast=performance.now();
 applyQ();randomizeMap();PK={dmg:0,rof:0,spd:0,regen:0,vamp:0,mag:0,coin:0,rl:0,crit:0};run={w:{ak:{am:30,res:90}},cw:'ak',nades:0,wave:0,score:0,combo:0,coins:0,state:'none'};
-(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);graphicsFpsFrames++;const perfNow=performance.now();if(perfNow-graphicsFpsLast>=1000){const perfEl=document.getElementById("graphicsPerf");if(perfEl){const fps=Math.round(graphicsFpsFrames*1000/(perfNow-graphicsFpsLast));const info=R.info.render;perfEl.textContent="FPS "+fps+" · DRAW CALLS "+info.calls+" · TRIANGLES "+info.triangles.toLocaleString();perfEl.style.color=fps<30?"#ff8a7a":fps<50?"#ffd27a":"#9be7a5"}graphicsFpsFrames=0;graphicsFpsLast=perfNow;}updateRain(dt);
  if(running){updatePlayer(dt);for(const e of enemies)updateEnemy(e,dt);updRags(dt);updNades(dt);updPicks(dt);updFx(dt);updWaves(dt);if(run.br)updBR(dt);learn(dt);updGhosts(dt);hud();netT-=dt;if(netT<=0){netT=.15;sendPresence(true)}}
  else{menuT+=dt;const a=menuT*.12;vm.visible=false;cam.fov=62;cam.updateProjectionMatrix();cam.position.set(Math.sin(a)*34,9+Math.sin(menuT*.2)*2,Math.cos(a)*34);cam.lookAt(0,1.5,0);updRags(dt);updFx(dt);updGhosts(dt);if(inRun===false)for(const id in ghosts);}
  if(running&&vm.visible===false&&!(curW().zoom&&aim>.85))vm.visible=true;
